@@ -100,9 +100,10 @@ public class ResultWrapAdvice implements ResponseBodyAdvice<Object> {
         if (returnType.hasMethodAnnotation(org.springframework.web.bind.annotation.ExceptionHandler.class)) {
             return false;
         }
-        // API 文档端点（springdoc / knife4j）不包装：其响应体是文档 JSON 原文，
-        // 包装会破坏 swagger-ui 消费，byte[] 形态更会因消息转换器类型校验直接报错
-        if (isDocumentationEndpoint(returnType)) {
+        // API 文档与基础设施端点不包装：文档 JSON / Actuator（prometheus、health 等）/
+        // api-governance 管理接口的响应体是各自的原生契约，包装会破坏消费方，
+        // byte[] 形态更会因消息转换器类型校验直接报错
+        if (isInfrastructureEndpoint(returnType)) {
             return false;
         }
         // 方法或类上声明豁免的接口原样写出
@@ -159,16 +160,26 @@ public class ResultWrapAdvice implements ResponseBodyAdvice<Object> {
     }
 
     /**
-     * 判断返回值所属控制器是否为 API 文档端点（springdoc / knife4j）。
-     * 这类端点输出文档 JSON 原文供 swagger-ui 消费，不属于业务统一包络的范围。
+     * 判断返回值所属控制器是否属于基础设施端点（不进入业务统一包络）：
+     * <ul>
+     *   <li>API 文档：springdoc / knife4j（响应体为文档 JSON 原文，供 swagger-ui 消费）；</li>
+     *   <li>Actuator：Spring Boot 3（{@code org.springframework.boot.actuate.*}）与
+     *       Spring Boot 4（{@code org.springframework.boot.webmvc.actuate.*}），
+     *       含 {@code /actuator/health}、{@code /actuator/prometheus} 等；</li>
+     *   <li>api-governance 管理接口（{@code io.github.biglv666.apigovernance.*}），
+     *       其契约由治理 starter 自身维护。</li>
+     * </ul>
      *
      * @param returnType Controller 方法返回参数
-     * @return true 表示文档端点，跳过包装
+     * @return true 表示基础设施端点，跳过包装
      */
-    private boolean isDocumentationEndpoint(MethodParameter returnType) {
+    private boolean isInfrastructureEndpoint(MethodParameter returnType) {
         String className = returnType.getContainingClass().getName();
         return className.startsWith("org.springdoc.")
-                || className.startsWith("com.github.xiaoymin.knife4j.");
+                || className.startsWith("com.github.xiaoymin.knife4j.")
+                || className.startsWith("org.springframework.boot.actuate.")
+                || className.startsWith("org.springframework.boot.webmvc.actuate.")
+                || className.startsWith("io.github.biglv666.apigovernance.");
     }
 
     /**

@@ -22,6 +22,13 @@
   之前，使这些过滤器的日志也能带上 traceId。
 - 新增 `TraceIds.normalizeInbound(String)` 工具方法（校验并规范化入站 traceId）。
 
+### 修复
+
+- **基础设施端点不再被统一 Result 包络**：`ResultWrapAdvice` 跳过 Actuator（Boot 3
+  `org.springframework.boot.actuate.*` / Boot 4 `org.springframework.boot.webmvc.actuate.*`）
+  与 api-governance 管理接口（`io.github.biglv666.apigovernance.*`），修复 Boot 4 下
+  `/actuator/prometheus` 返回 `ResponseEntity<byte[]>` 被包装为 `Result` 导致 500 的问题。
+
 ### 兼容性
 
 - 保留原 `TraceIdFilter(String, String)` 构造器（使用默认入站头）；
@@ -30,7 +37,7 @@
 
 ### 测试
 
-- 全量 141 用例通过（含新增入站头、非法注入、顺序、MDC 跨线程与并发隔离用例）；
+- 全量 143 用例通过（含新增入站头、非法注入、顺序、MDC 跨线程与并发隔离用例）；
 - TraceId 压测（`-Dstress=true`）：16 线程 × 50,000 = 800,000 次请求，494ms，
   约 162 万 req/s，串号/残留 0；1MB 超长入站头 × 1000 次 41ms。
 
