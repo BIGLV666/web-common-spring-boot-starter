@@ -88,4 +88,29 @@ class TraceIdIntegrationTest {
                 .andExpect(jsonPath("$.code").value(40900))
                 .andDo(ResultMatchers.traceId());
     }
+
+    /**
+     * 入站透传：无 MDC 时复用 nginx/网关传入的 X-Request-Id（默认优先级最高），
+     * 响应头与响应体字段一致，便于 nginx access log 与应用日志按同一 ID 关联。
+     */
+    @Test
+    void adoptsInboundRequestIdHeader() throws Exception {
+        mockMvc.perform(get("/demo/success").header("X-Request-Id", "nginx-req-001"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Trace-Id", "nginx-req-001"))
+                .andExpect(jsonPath("$.traceId").value("nginx-req-001"));
+        org.junit.jupiter.api.Assertions.assertNull(MDC.get("traceId"));
+    }
+
+    /**
+     * 非法入站头（含换行/超长/非法字符）必须被忽略并回退生成，防日志注入。
+     */
+    @Test
+    void ignoresInvalidInboundHeaderAndGeneratesNew() throws Exception {
+        mockMvc.perform(get("/demo/success").header("X-Request-Id", "bad\r\nvalue"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Trace-Id", org.hamcrest.Matchers.not("bad\r\nvalue")))
+                .andExpect(header().string("X-Trace-Id", org.hamcrest.Matchers.matchesPattern("[0-9a-f]{32}")));
+        org.junit.jupiter.api.Assertions.assertNull(MDC.get("traceId"));
+    }
 }

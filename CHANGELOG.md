@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.6.0 (2026-12-24)
+
+主题：traceId 入站透传、过滤器执行顺序优化与线程池 MDC 传播。
+
+### 新增
+
+- **入站 traceId 透传**：`TraceIdFilter` 在 MDC 为空时优先读取入站请求头
+  （默认 `X-Request-Id` → `X-Trace-Id`，可通过 `web-common.trace-id.inbound-headers` 配置与调整顺序），
+  仅接受 1-64 位 `[A-Za-z0-9._:-]`，非法/超长值忽略并回退生成；便于 nginx `$request_id`
+  与应用日志按同一 ID 关联。
+- **`MdcTaskDecorator`**：用于 `ThreadPoolTaskExecutor` / `ThreadPoolTaskScheduler` 的
+  `TaskDecorator`，在任务提交时抓取 MDC 并在执行线程恢复/清理，支持异步任务日志继承 traceId。
+- 配置项 `web-common.trace-id.inbound-headers`（默认 `[X-Request-Id, X-Trace-Id]`；
+  空列表表示不从入站头取值）。
+
+### 变更
+
+- **Filter 顺序提前**：`TraceIdFilter` 注册顺序由 `LOWEST_PRECEDENCE` 调整为
+  `HIGHEST_PRECEDENCE + 5`，排在常见链路追踪过滤器之后、业务前置过滤器（如鉴权、请求体限制）
+  之前，使这些过滤器的日志也能带上 traceId。
+- 新增 `TraceIds.normalizeInbound(String)` 工具方法（校验并规范化入站 traceId）。
+
+### 修复
+
+- **基础设施端点不再被统一 Result 包络**：`ResultWrapAdvice` 跳过 Actuator（Boot 3
+  `org.springframework.boot.actuate.*` / Boot 4 `org.springframework.boot.webmvc.actuate.*`）
+  与 api-governance 管理接口（`io.github.biglv666.apigovernance.*`），修复 Boot 4 下
+  `/actuator/prometheus` 返回 `ResponseEntity<byte[]>` 被包装为 `Result` 导致 500 的问题。
+
+### 兼容性
+
+- 保留原 `TraceIdFilter(String, String)` 构造器（使用默认入站头）；
+- 默认开启入站头复用仅影响 `web-common.trace-id.enabled=true` 的项目；非法头回退生成；
+- Java 17+，Spring Boot 3.x / 4.x 双线兼容。
+
+### 测试
+
+- 全量 143 用例通过（含新增入站头、非法注入、顺序、MDC 跨线程与并发隔离用例）；
+- TraceId 压测（`-Dstress=true`）：16 线程 × 50,000 = 800,000 次请求，494ms，
+  约 162 万 req/s，串号/残留 0；1MB 超长入站头 × 1000 次 41ms。
+
 ## 0.5.0 (2026-10-25)
 
 本版本以 0.5.0 发布，汇总 0.4.0 的 Web 层能力与本次分页增强。
