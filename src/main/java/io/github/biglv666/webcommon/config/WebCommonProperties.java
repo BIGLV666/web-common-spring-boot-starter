@@ -203,6 +203,13 @@ public class WebCommonProperties {
         /** traceId 响应头名，默认 {@code X-Trace-Id}；配置为空串表示不写响应头 */
         private String responseHeader = "X-Trace-Id";
 
+        /**
+         * 入站 trace 请求头（0.6.0 新增，按优先级）：MDC 尚无 traceId 时依次读取，
+         * 仅接受 1-64 位 {@code [A-Za-z0-9._:-]}，非法值忽略并回退生成。
+         * 默认 {@code X-Request-Id}、{@code X-Trace-Id}；置空列表可从不由入站头取值。
+         */
+        private List<String> inboundHeaders = new ArrayList<>(List.of("X-Request-Id", "X-Trace-Id"));
+
         public boolean isEnabled() {
             return enabled;
         }
@@ -225,6 +232,15 @@ public class WebCommonProperties {
 
         public void setResponseHeader(String responseHeader) {
             this.responseHeader = responseHeader;
+        }
+
+        public List<String> getInboundHeaders() {
+            return inboundHeaders;
+        }
+
+        public void setInboundHeaders(List<String> inboundHeaders) {
+            this.inboundHeaders = inboundHeaders == null
+                    ? new ArrayList<>() : new ArrayList<>(inboundHeaders);
         }
     }
 

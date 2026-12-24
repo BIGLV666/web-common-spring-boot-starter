@@ -216,8 +216,9 @@ public class WebCommonAutoConfiguration {
 
     /**
      * 注册 traceId 过滤器，仅在 {@code web-common.trace-id.enabled=true} 时装配。
-     * 顺序取最低优先级（最后执行），保证使用方链路追踪组件（通常为最高优先级）
-     * 先写入 MDC，本过滤器读到已有值时原样透传；未接入链路追踪时才自行生成。
+     * 顺序为 {@code HIGHEST_PRECEDENCE + 5}：晚于常见链路追踪过滤器（最高优先级附近），
+     * 使业务前置过滤器（如鉴权、请求体限制）也能拿到 traceId；MDC 已有值时原样透传，
+     * 否则优先复用入站 trace 请求头，最后回退生成。
      *
      * @param properties starter 配置项
      * @return traceId 过滤器注册
@@ -228,8 +229,9 @@ public class WebCommonAutoConfiguration {
     public FilterRegistrationBean<TraceIdFilter> traceIdFilter(WebCommonProperties properties) {
         WebCommonProperties.TraceId traceId = properties.getTraceId();
         FilterRegistrationBean<TraceIdFilter> registration = new FilterRegistrationBean<>(
-                new TraceIdFilter(traceId.getMdcKey(), traceId.getResponseHeader()));
-        registration.setOrder(Ordered.LOWEST_PRECEDENCE);
+                new TraceIdFilter(traceId.getMdcKey(), traceId.getResponseHeader(),
+                        traceId.getInboundHeaders()));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 5);
         return registration;
     }
 

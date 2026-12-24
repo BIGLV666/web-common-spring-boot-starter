@@ -38,9 +38,14 @@ web-common:
     enabled: true
     mdc-key: traceId          # 默认即 traceId，与 Micrometer Tracing / Spring Cloud 约定一致
     response-header: X-Trace-Id  # 置空串可关闭响应头
+    inbound-headers:          # 0.6.0：MDC 为空时按顺序读取入站头；空列表关闭入站复用
+      - X-Request-Id
+      - X-Trace-Id
 ```
 
-traceId 唯一来源是 MDC：已接入链路追踪时直接复用其值（不覆盖、不清理生命周期）；未接入时内置过滤器生成并在请求结束时清理。Servlet 异步端点的跨线程传递由使用方的链路追踪组件负责，未接入时异步端点可能拿不到 traceId。
+traceId 优先级：MDC 已有值（已接入链路追踪组件，原样复用、不清理生命周期）→ 入站请求头 `inbound-headers`（默认 `X-Request-Id` → `X-Trace-Id`，仅接受 1-64 位 `[A-Za-z0-9._:-]`，非法/超长忽略）→ 自动生成 32 位 hex；自行生成/入站复用的 traceId 在请求结束时清理。过滤器顺序为 `HIGHEST_PRECEDENCE + 5`，早于业务前置过滤器运行。
+
+Servlet 异步端点的跨线程传递由使用方的链路追踪组件负责；未接入时可用 `MdcTaskDecorator` 装饰 `ThreadPoolTaskExecutor` / `ThreadPoolTaskScheduler`，让异步任务继承提交线程的 MDC。
 
 <a id="4-configuration"></a>
 
@@ -59,6 +64,7 @@ web-common:
     enabled: false                  # 默认 false；开启后响应携带 traceId 并写 X-Trace-Id 头
     mdc-key: traceId                # traceId 的 MDC key，与主流链路追踪约定一致
     response-header: X-Trace-Id     # 响应头名，空串关闭
+    inbound-headers: [X-Request-Id, X-Trace-Id]  # 0.6.0：入站 trace 头优先级；空列表不从请求头取
   i18n:
     enabled: true                   # 默认 true；按 web-common.error.{code} 从 MessageSource 解析，缺失回退
   log:
